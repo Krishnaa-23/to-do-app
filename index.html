@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple To-Do App</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#60a5fa; --muted:#94a3b8;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      min-height:100vh; display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(180deg,#071126,#061426); color:#e6eef6; padding:20px;
+    }
+    .card{
+      width:100%; max-width:700px; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:12px; padding:20px; box-shadow:0 10px 30px rgba(2,6,23,0.6);
+    }
+    h1{margin:0 0 12px 0;font-size:22px}
+    .controls{display:flex; gap:8px; align-items:center; margin-bottom:12px}
+    input[type="text"]{
+      flex:1; padding:10px 12px; font-size:16px; border-radius:8px; border:1px solid rgba(255,255,255,0.04);
+      background:transparent; color:inherit;
+    }
+    button{
+      padding:10px 14px; border-radius:8px; border:0; cursor:pointer; font-weight:600;
+      background:linear-gradient(90deg,var(--accent), #38bdf8); color:#012; box-shadow:0 8px 20px rgba(96,165,250,0.12);
+    }
+    .btn-ghost{background:transparent;border:1px solid var(--glass); color:var(--muted); box-shadow:none}
+    ul{list-style:none; padding:0; margin:0}
+    li{
+      display:flex; align-items:center; gap:10px; padding:10px; margin-bottom:8px;
+      background: rgba(255,255,255,0.02); border-radius:10px; border:1px solid rgba(255,255,255,0.02);
+    }
+    li.done{opacity:0.6; text-decoration:line-through}
+    .task-text{flex:1; word-break:break-word}
+    .small{color:var(--muted); font-size:13px}
+    .actions button{margin-left:6px;padding:6px 8px;font-size:13px}
+    .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>To-Do App</h1>
+    <div class="small">Add tasks, check them off, delete them. Tasks persist in your browser.</div>
+
+    <div class="controls" style="margin-top:12px">
+      <input id="taskInput" type="text" placeholder="Type a new task and press Enter or Add" autocomplete="off" />
+      <button id="addBtn">Add</button>
+      <button id="clearBtn" class="btn-ghost">Clear All</button>
+    </div>
+
+    <ul id="todoList" aria-live="polite"></ul>
+
+    <div class="footer">
+      <div>Remaining: <span id="count">0</span></div>
+      <div>
+        <button id="clearDone" class="btn-ghost">Clear Completed</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // Simple To-Do with localStorage
+  const KEY = 'todos_v1';
+  const taskInput = document.getElementById('taskInput');
+  const addBtn = document.getElementById('addBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const clearDoneBtn = document.getElementById('clearDone');
+  const todoList = document.getElementById('todoList');
+  const countEl = document.getElementById('count');
+
+  let todos = JSON.parse(localStorage.getItem(KEY) || '[]');
+
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify(todos));
+  }
+
+  function render() {
+    todoList.innerHTML = '';
+    if (todos.length === 0) {
+      todoList.innerHTML = '<li class="small" style="justify-content:center">No tasks yet — add one above.</li>';
+      countEl.textContent = 0;
+      return;
+    }
+    todos.forEach(t => {
+      const li = document.createElement('li');
+      li.dataset.id = t.id;
+      if (t.done) li.classList.add('done');
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = !!t.done;
+      checkbox.addEventListener('change', () => toggleDone(t.id));
+
+      const span = document.createElement('div');
+      span.className = 'task-text';
+      span.textContent = t.text;
+
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+
+      const del = document.createElement('button');
+      del.textContent = 'Delete';
+      del.addEventListener('click', () => deleteTask(t.id));
+
+      // optional edit button
+      const edit = document.createElement('button');
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => editTask(t.id));
+
+      actions.appendChild(edit);
+      actions.appendChild(del);
+
+      li.appendChild(checkbox);
+      li.appendChild(span);
+      li.appendChild(actions);
+
+      todoList.appendChild(li);
+    });
+    updateCount();
+  }
+
+  function updateCount(){
+    const remaining = todos.filter(t => !t.done).length;
+    countEl.textContent = remaining;
+  }
+
+  function addTask(){
+    const text = taskInput.value.trim();
+    if (!text) {
+      taskInput.focus();
+      return;
+    }
+    const task = { id: Date.now().toString(), text, done: false };
+    todos.unshift(task); // newest on top
+    save();
+    render();
+    taskInput.value = '';
+    taskInput.focus();
+  }
+
+  function toggleDone(id) {
+    todos = todos.map(t => t.id === id ? {...t, done: !t.done} : t);
+    save();
+    render();
+  }
+
+  function deleteTask(id) {
+    if (!confirm('Delete this task?')) return;
+    todos = todos.filter(t => t.id !== id);
+    save();
+    render();
+  }
+
+  function editTask(id) {
+    const t = todos.find(x => x.id === id);
+    if (!t) return;
+    const newText = prompt('Edit task:', t.text);
+    if (newText === null) return; // cancelled
+    t.text = newText.trim() || t.text;
+    save();
+    render();
+  }
+
+  function clearAll(){
+    if (!confirm('Clear ALL tasks?')) return;
+    todos = [];
+    save();
+    render();
+  }
+
+  function clearDone(){
+    todos = todos.filter(t => !t.done);
+    save();
+    render();
+  }
+
+  addBtn.addEventListener('click', addTask);
+  taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addTask();
+  });
+  clearBtn.addEventListener('click', clearAll);
+  clearDoneBtn.addEventListener('click', clearDone);
+
+  // initial render
+  render();
+</script>
+</body>
+</html>
